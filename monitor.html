@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>SysCtrl</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:       #0a0d12;
+  --surface:  #111620;
+  --surface2: #161c28;
+  --border:   #1e2840;
+  --border2:  #2a3650;
+  --text:     #c8d8f0;
+  --dim:      #4a6080;
+  --cyan:     #38bdf8;
+  --green:    #34d399;
+  --red:      #f87171;
+  --amber:    #fbbf24;
+  --purple:   #a78bfa;
+  --cyan-glow: 0 0 20px #38bdf820;
+  --green-glow: 0 0 20px #34d39920;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── SCANLINE overlay ── */
+body::after {
+  content:'';
+  position:fixed; inset:0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(56,189,248,.012) 3px, rgba(56,189,248,.012) 4px);
+  pointer-events:none; z-index:9999;
+}
+
+/* ── HEADER ── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky; top:0; z-index:100;
+  gap: 12px;
+}
+
+.logo {
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: 18px;
+  color: var(--cyan);
+  letter-spacing: 2px;
+  flex-shrink: 0;
+}
+
+.header-center {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.conn-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--border2);
+  background: var(--surface2);
+  white-space: nowrap;
+}
+.conn-pill.ok  { border-color: #34d39940; color: var(--green); }
+.conn-pill.err { border-color: #f8717140; color: var(--red); }
+.conn-dot { width:6px; height:6px; border-radius:50%; background:currentColor; }
+.conn-pill.ok .conn-dot { animation: pulse 2s infinite; }
+
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+.os-chip {
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  border: 1px solid var(--border2);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.os-chip.linux   { border-color:#34d39940; color:var(--green); }
+.os-chip.windows { border-color:#38bdf840; color:var(--cyan); }
+
+.clock {
+  font-family: 'Syne', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--cyan);
+  letter-spacing: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* ── NAV TABS ── */
+nav {
+  display: flex;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+nav::-webkit-scrollbar { display:none; }
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .5px;
+  color: var(--dim);
+  border-bottom: 2px solid transparent;
+  transition: color .2s, border-color .2s;
+  white-space: nowrap;
+  user-select: none;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--cyan); border-bottom-color: var(--cyan); }
+.tab-badge {
+  background: var(--surface2);
+  color: var(--dim);
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 9px;
+  min-width: 20px;
+  text-align: center;
+}
+.tab.active .tab-badge { background:#38bdf820; color:var(--cyan); }
+
+/* ── PANELS ── */
+.panels { padding: 16px; }
+.panel { display:none; }
+.panel.active { display:block; }
+
+/* ── DASHBOARD (overview) ── */
+.metrics-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+@media(min-width:640px) { .metrics-row { grid-template-columns: repeat(4,1fr); } }
+
+.metric-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 14px;
+  position: relative;
+  overflow: hidden;
+  cursor: default;
+}
+.metric-card::before {
+  content:'';
+  position:absolute; top:0; left:0; right:0; height:2px;
+  background: var(--accent-color, var(--cyan));
+  opacity:.6;
+}
+.metric-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin-bottom: 8px;
+}
+.metric-value {
+  font-family: 'Syne', sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+  margin-bottom: 2px;
+}
+.metric-sub { font-size: 10px; color: var(--dim); }
+.bar {
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  margin-top: 10px;
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent-color, var(--cyan));
+  transition: width 1s ease;
+  opacity: .8;
+}
+.bar-fill.warn { background: var(--amber); }
+.bar-fill.danger { background: var(--red); }
+
+/* ── REALTIME CHART ── */
+.charts-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+@media(min-width:640px) { .charts-row { grid-template-columns: 1fr 1fr; } }
+
+.chart-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 14px;
+}
+.chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.chart-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.chart-current {
+  font-family: 'Syne', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+}
+canvas.sparkline {
+  width: 100%;
+  height: 60px;
+  display: block;
+}
+
+/* ── HW GRID ── */
+.hw-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+@media(min-width:480px) { .hw-grid { grid-template-columns: repeat(2,1fr); } }
+@media(min-width:900px) { .hw-grid { grid-template-columns: repeat(3,1fr); } }
+
+.hw-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 16px;
+  position: relative;
+  overflow: hidden;
+}
+.hw-card::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:2px;
+  background: linear-gradient(90deg, var(--accent-color, var(--cyan)), transparent);
+}
+.hw-card-title {
+  font-size: 9px; font-weight:700; letter-spacing:2px; text-transform:uppercase;
+  color:var(--dim); margin-bottom:14px; display:flex; align-items:center; gap:8px;
+}
+.hw-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  gap: 8px;
+  font-size: 12px;
+}
+.hw-row:last-child { border-bottom: none; }
+.hw-key { color: var(--dim); flex-shrink:0; }
+.hw-val { color: var(--text); text-align:right; word-break:break-all; }
+
+/* ── TABLES (mobile-first) ── */
+.table-wrap {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.table-title {
+  font-size: 9px; font-weight:700; letter-spacing:2px; text-transform:uppercase; color:var(--dim);
+}
+.search-box {
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  padding: 6px 10px;
+  outline: none;
+  width: 180px;
+  transition: border-color .2s;
+}
+.search-box:focus { border-color: var(--cyan); }
+.search-box::placeholder { color: var(--dim); }
+
+/* Mobile card list (default) */
+.card-list { display:block; }
+.data-card {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  gap: 4px;
+}
+.data-card:last-child { border-bottom: none; }
+.data-card-main { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.data-card-name { color: var(--cyan); font-weight:500; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.data-card-meta { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:3px; }
+.data-card-pill { font-size:10px; color:var(--dim); }
+
+/* Desktop table (shown on wider screens) */
+.data-table { display:none; width:100%; border-collapse:collapse; }
+@media(min-width:700px) {
+  .data-table { display:table; }
+  .card-list { display:none; }
+}
+.data-table th {
+  background: var(--surface2);
+  color: var(--dim);
+  font-size: 9px; font-weight:700; letter-spacing:2px; text-transform:uppercase;
+  padding: 10px 12px; text-align:left;
+  border-bottom: 1px solid var(--border2);
+  white-space: nowrap;
+}
+.data-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  vertical-align: middle;
+}
+.data-table tr:last-child td { border-bottom: none; }
+.data-table tr:hover td { background: rgba(56,189,248,.03); }
+
+/* ── BADGES ── */
+.badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.b-green  { background:#34d39915; color:var(--green);  border:1px solid #34d39930; }
+.b-cyan   { background:#38bdf815; color:var(--cyan);   border:1px solid #38bdf830; }
+.b-red    { background:#f8717115; color:var(--red);    border:1px solid #f8717130; }
+.b-amber  { background:#fbbf2415; color:var(--amber);  border:1px solid #fbbf2430; }
+.b-purple { background:#a78bfa15; color:var(--purple); border:1px solid #a78bfa30; }
+.b-gray   { background:#1e284022; color:var(--dim);    border:1px solid var(--border2); }
+
+/* ── ACTION BUTTONS ── */
+.btn-kill {
+  background:transparent; border:1px solid #f8717140; color:#f8717180;
+  font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:700;
+  padding:4px 10px; cursor:pointer; border-radius:3px; letter-spacing:.5px;
+  transition:all .15s; white-space:nowrap;
+}
+.btn-kill:hover { background:#f8717118; border-color:var(--red); color:var(--red); }
+.btn-start {
+  background:transparent; border:1px solid #34d39940; color:#34d39980;
+  font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:700;
+  padding:4px 10px; cursor:pointer; border-radius:3px; letter-spacing:.5px;
+  transition:all .15s; white-space:nowrap;
+}
+.btn-start:hover { background:#34d39918; border-color:var(--green); color:var(--green); }
+
+/* ── CPU % coloring ── */
+.cpu-hot  { color: var(--red); }
+.cpu-warm { color: var(--amber); }
+.cpu-cool { color: var(--text); }
+
+/* ── SETUP PANEL ── */
+.setup-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 6px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+.setup-status.ok  { border-color:#34d39940; background:#34d39908; }
+.setup-status.err { border-color:#f8717140; background:#f8717108; }
+.setup-status-icon { font-size:24px; flex-shrink:0; }
+.setup-status strong { font-family:'Syne',sans-serif; font-size:13px; display:block; margin-bottom:3px; }
+.setup-status.ok  strong { color:var(--green); }
+.setup-status.err strong { color:var(--red); }
+
+.setup-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+@media(min-width:640px) { .setup-grid { grid-template-columns: 1fr 1fr; } }
+
+.setup-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 18px;
+  position: relative;
+  overflow: hidden;
+}
+.setup-card.win::before  { content:''; position:absolute; top:0; left:0; right:0; height:2px; background: linear-gradient(90deg,var(--cyan),transparent); }
+.setup-card.lin::before  { content:''; position:absolute; top:0; left:0; right:0; height:2px; background: linear-gradient(90deg,var(--green),transparent); }
+
+.setup-card-title {
+  font-family: 'Syne', sans-serif;
+  font-size: 13px; font-weight:700; margin-bottom:16px;
+  display: flex; align-items:center; gap:8px;
+}
+.setup-card.win .setup-card-title { color:var(--cyan); }
+.setup-card.lin .setup-card-title { color:var(--green); }
+
+.setup-step { display:flex; gap:12px; margin-bottom:12px; }
+.step-n {
+  width:22px; height:22px; border-radius:50%; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center;
+  font-size:10px; font-weight:700; margin-top:1px;
+}
+.setup-card.win .step-n { background:#38bdf820; color:var(--cyan); border:1px solid #38bdf840; }
+.setup-card.lin .step-n { background:#34d39920; color:var(--green); border:1px solid #34d39940; }
+.step-text { font-size:12px; line-height:1.6; color:var(--text); flex:1; }
+.step-text strong { color:var(--cyan); }
+.setup-card.lin .step-text strong { color:var(--green); }
+
+.code-block {
+  display: flex;
+  align-items: center;
+  background: #070a0f;
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin: 6px 0;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color .2s;
+}
+.code-block:hover { border-color: var(--cyan); }
+.code-block code { flex:1; font-size:11px; color:var(--green); word-break:break-all; line-height:1.5; }
+.copy-icon { font-size:12px; color:var(--dim); flex-shrink:0; transition:color .2s; }
+.code-block:hover .copy-icon { color:var(--cyan); }
+
+.dl-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  margin-top: 14px;
+  border-radius: 4px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px; font-weight:700; letter-spacing:.5px;
+  cursor: pointer; border:none; text-decoration:none;
+  transition: all .2s;
+}
+.dl-btn.win { background:#38bdf815; border:1px solid #38bdf840; color:var(--cyan); }
+.dl-btn.win:hover { background:#38bdf825; }
+.dl-btn.lin { background:#34d39915; border:1px solid #34d39940; color:var(--green); }
+.dl-btn.lin:hover { background:#34d39925; }
+
+.setup-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 14px 16px;
+  font-size: 11px;
+  line-height: 1.8;
+  color: var(--dim);
+}
+.setup-note strong { color:var(--amber); font-family:'Syne',sans-serif; font-size:10px; letter-spacing:1px; display:block; margin-bottom:6px; }
+.setup-note code { background:#0a0d12; border:1px solid var(--border2); color:var(--amber); padding:1px 5px; border-radius:2px; }
+
+/* ── MODAL ── */
+.modal-overlay {
+  position:fixed; inset:0; background:rgba(0,0,0,.8);
+  z-index:500; display:none; align-items:center; justify-content:center; padding:20px;
+}
+.modal-overlay.open { display:flex; }
+.modal {
+  background:var(--surface);
+  border:1px solid var(--border2);
+  border-radius:8px;
+  padding:24px;
+  max-width:360px; width:100%;
+  box-shadow: 0 20px 60px rgba(0,0,0,.6);
+}
+.modal-title {
+  font-family:'Syne',sans-serif;
+  font-size:14px; font-weight:700; color:var(--red);
+  margin-bottom:10px;
+}
+.modal-body { font-size:12px; line-height:1.7; color:var(--text); margin-bottom:20px; }
+.modal-body strong { color:var(--red); }
+.modal-actions { display:flex; gap:10px; justify-content:flex-end; }
+.btn-cancel {
+  background:transparent; border:1px solid var(--border2); color:var(--dim);
+  font-family:'JetBrains Mono',monospace; font-size:11px;
+  padding:8px 16px; cursor:pointer; border-radius:4px; transition:all .15s;
+}
+.btn-cancel:hover { border-color:var(--text); color:var(--text); }
+.btn-confirm {
+  background:#f8717115; border:1px solid #f8717150; color:var(--red);
+  font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:700;
+  padding:8px 16px; cursor:pointer; border-radius:4px; transition:all .15s;
+}
+.btn-confirm:hover { background:#f8717125; }
+
+/* ── TOAST ── */
+.toast {
+  position:fixed; bottom:20px; right:20px; left:20px;
+  max-width:340px; margin:0 auto;
+  background:var(--surface2); border:1px solid var(--border2);
+  border-radius:6px; padding:12px 16px;
+  font-size:12px; z-index:999;
+  display:none;
+  animation: slideUp .25s ease;
+}
+.toast.ok  { border-color:#34d39950; color:var(--green); }
+.toast.err { border-color:#f8717150; color:var(--red); }
+@keyframes slideUp { from{transform:translateY(20px);opacity:0} to{transform:translateY(0);opacity:1} }
+
+/* ── EMPTY / LOADING ── */
+.empty {
+  text-align:center; padding:40px 20px;
+  color:var(--dim); font-size:11px; letter-spacing:1px;
+}
+.empty span { display:block; font-size:24px; margin-bottom:10px; }
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width:5px; height:5px; }
+::-webkit-scrollbar-track { background:var(--bg); }
+::-webkit-scrollbar-thumb { background:var(--border2); border-radius:3px; }
+::-webkit-scrollbar-thumb:hover { background:var(--cyan); }
+
+/* ── MISC ── */
+.port-tag { display:inline-block; background:#38bdf810; border:1px solid #38bdf830; color:var(--cyan); padding:1px 6px; border-radius:3px; font-size:10px; margin:1px; }
+.ip { color:var(--green); }
+.section-gap { margin-bottom: 14px; }
+
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">SYSCTRL</div>
+  <div class="header-center">
+    <div class="conn-pill err" id="conn-pill">
+      <div class="conn-dot"></div>
+      <span id="conn-label">Sin conexión</span>
+    </div>
+    <div class="os-chip" id="os-chip">—</div>
+  </div>
+  <div class="clock" id="clock">00:00:00</div>
+</header>
+
+<nav>
+  <div class="tab active" onclick="showTab('overview')" id="tab-overview">
+    📊 Overview
+  </div>
+  <div class="tab" onclick="showTab('connections')" id="tab-connections">
+    🌐 Red <span class="tab-badge" id="b-conn">–</span>
+  </div>
+  <div class="tab" onclick="showTab('processes')" id="tab-processes">
+    ⚙️ Procesos <span class="tab-badge" id="b-proc">–</span>
+  </div>
+  <div class="tab" onclick="showTab('services')" id="tab-services">
+    🔧 Servicios <span class="tab-badge" id="b-serv">–</span>
+  </div>
+  <div class="tab" onclick="showTab('hardware')" id="tab-hardware">
+    🖥️ Hardware
+  </div>
+  <div class="tab" onclick="showTab('setup')" id="tab-setup">
+    ⚡ Setup
+  </div>
+</nav>
+
+<!-- ══ OVERVIEW ══ -->
+<div class="panels">
+<div class="panel active" id="panel-overview">
+
+  <div class="metrics-row section-gap">
+    <div class="metric-card" style="--accent-color:var(--cyan)">
+      <div class="metric-label">CPU</div>
+      <div class="metric-value" id="ov-cpu" style="color:var(--cyan)">–</div>
+      <div class="metric-sub" id="ov-cpu-sub">cargando...</div>
+      <div class="bar"><div class="bar-fill" id="ov-cpu-bar" style="width:0%"></div></div>
+    </div>
+    <div class="metric-card" style="--accent-color:var(--purple)">
+      <div class="metric-label">RAM</div>
+      <div class="metric-value" id="ov-ram" style="color:var(--purple)">–</div>
+      <div class="metric-sub" id="ov-ram-sub">cargando...</div>
+      <div class="bar"><div class="bar-fill" id="ov-ram-bar" style="width:0%;background:var(--purple)"></div></div>
+    </div>
+    <div class="metric-card" style="--accent-color:var(--green)">
+      <div class="metric-label">Procesos</div>
+      <div class="metric-value" id="ov-procs" style="color:var(--green)">–</div>
+      <div class="metric-sub">en ejecución</div>
+    </div>
+    <div class="metric-card" style="--accent-color:var(--amber)">
+      <div class="metric-label">Uptime</div>
+      <div class="metric-value" style="font-size:18px;color:var(--amber)" id="ov-uptime">–</div>
+      <div class="metric-sub" id="ov-os">sistema</div>
+    </div>
+  </div>
+
+  <div class="charts-row section-gap">
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title">CPU — Últimos 60s</div>
+        <div class="chart-current" id="chart-cpu-val" style="color:var(--cyan)">–%</div>
+      </div>
+      <canvas class="sparkline" id="chart-cpu"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title">RAM — Últimos 60s</div>
+        <div class="chart-current" id="chart-ram-val" style="color:var(--purple)">–%</div>
+      </div>
+      <canvas class="sparkline" id="chart-ram"></canvas>
+    </div>
+  </div>
+
+  <!-- Top processes mini list -->
+  <div class="table-wrap section-gap">
+    <div class="table-toolbar">
+      <div class="table-title">Top procesos por CPU</div>
+    </div>
+    <div id="top-procs"><div class="empty"><span>⏳</span>Cargando...</div></div>
+  </div>
+
+</div>
+
+<!-- ══ CONNECTIONS ══ -->
+<div class="panel" id="panel-connections">
+  <div class="table-wrap">
+    <div class="table-toolbar">
+      <div class="table-title">Conexiones activas</div>
+      <input class="search-box" id="f-conn" placeholder="Buscar IP, app, puerto..." oninput="filterConn()">
+    </div>
+    <!-- Mobile cards -->
+    <div class="card-list" id="conn-cards"></div>
+    <!-- Desktop table -->
+    <table class="data-table" id="conn-table">
+      <thead><tr>
+        <th>App</th><th>Proto</th><th>Local</th><th>Remota</th><th>Estado</th><th>PID</th>
+      </tr></thead>
+      <tbody id="conn-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══ PROCESSES ══ -->
+<div class="panel" id="panel-processes">
+  <div class="table-wrap">
+    <div class="table-toolbar">
+      <div class="table-title">Procesos del sistema</div>
+      <input class="search-box" id="f-proc" placeholder="Nombre, PID, usuario..." oninput="filterProc()">
+    </div>
+    <div class="card-list" id="proc-cards"></div>
+    <table class="data-table" id="proc-table">
+      <thead><tr>
+        <th>PID</th><th>Nombre</th><th>Usuario</th><th>CPU%</th><th>MEM%</th><th>Estado</th><th>Tiempo</th><th></th>
+      </tr></thead>
+      <tbody id="proc-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══ SERVICES ══ -->
+<div class="panel" id="panel-services">
+  <div class="table-wrap">
+    <div class="table-toolbar">
+      <div class="table-title">Servicios del sistema</div>
+      <input class="search-box" id="f-serv" placeholder="Nombre, estado..." oninput="filterServ()">
+    </div>
+    <div class="card-list" id="serv-cards"></div>
+    <table class="data-table" id="serv-table">
+      <thead><tr>
+        <th>Servicio</th><th>Descripción</th><th>Estado</th><th>PID</th><th>Memoria</th><th></th>
+      </tr></thead>
+      <tbody id="serv-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══ HARDWARE ══ -->
+<div class="panel" id="panel-hardware">
+  <div class="hw-grid" id="hw-grid">
+    <div class="empty"><span>⏳</span>Cargando hardware...</div>
+  </div>
+</div>
+
+<!-- ══ SETUP ══ -->
+<div class="panel" id="panel-setup">
+  <div id="setup-status-wrap"></div>
+  <div class="setup-grid">
+
+    <div class="setup-card win">
+      <div class="setup-card-title">⊞ Windows 10 / 11</div>
+      <div class="setup-step">
+        <div class="step-n">1</div>
+        <div class="step-text">Descarga <strong>launch_windows.bat</strong> (botón abajo) y colócalo junto a <strong>monitor_windows.py</strong>.</div>
+      </div>
+      <div class="setup-step">
+        <div class="step-n">2</div>
+        <div class="step-text">Clic derecho → <strong>Ejecutar como administrador</strong>. Instala dependencias, abre esta página y arranca el servidor automáticamente.</div>
+      </div>
+      <div class="setup-step">
+        <div class="step-n">3</div>
+        <div class="step-text">O manualmente en cmd / PowerShell:</div>
+      </div>
+      <div class="code-block" onclick="copyCode(this)">
+        <code>pip install flask flask-cors psutil</code>
+        <span class="copy-icon">⎘</span>
+      </div>
+      <div class="code-block" onclick="copyCode(this)">
+        <code>python monitor_windows.py</code>
+        <span class="copy-icon">⎘</span>
+      </div>
+      <button class="dl-btn win" onclick="dlBat()">⬇ Descargar launch_windows.bat</button>
+    </div>
+
+    <div class="setup-card lin">
+      <div class="setup-card-title">🐧 Linux (Ubuntu · Debian · Void · Arch · Fedora)</div>
+      <div class="setup-step">
+        <div class="step-n">1</div>
+        <div class="step-text">Descarga <strong>launch_linux.sh</strong> y colócalo junto a <strong>monitor_linux.py</strong>.</div>
+      </div>
+      <div class="setup-step">
+        <div class="step-n">2</div>
+        <div class="step-text">Ejecútalo desde terminal. Instala dependencias, abre esta página y arranca el servidor:</div>
+      </div>
+      <div class="code-block" onclick="copyCode(this)">
+        <code>bash launch_linux.sh --sudo</code>
+        <span class="copy-icon">⎘</span>
+      </div>
+      <div class="setup-step" style="margin-top:8px">
+        <div class="step-n">3</div>
+        <div class="step-text">Sin <code>--sudo</code> funciona pero no verás todos los procesos del sistema.</div>
+      </div>
+      <div class="code-block" onclick="copyCode(this)">
+        <code>pip3 install flask flask-cors psutil</code>
+        <span class="copy-icon">⎘</span>
+      </div>
+      <div class="code-block" onclick="copyCode(this)">
+        <code>python3 monitor_linux.py</code>
+        <span class="copy-icon">⎘</span>
+      </div>
+      <button class="dl-btn lin" onclick="dlSh()">⬇ Descargar launch_linux.sh</button>
+    </div>
+
+  </div>
+  <div class="setup-note">
+    <strong>REQUISITOS</strong>
+    Python 3.8+ en PATH · pip disponible (<code>pip</code> o <code>pip3</code>) · Puerto <code>5000</code> libre · <code>monitor.html</code> en la misma carpeta que el script <code>.py</code>
+  </div>
+</div>
+
+</div><!-- /panels -->
+
+<!-- Modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-title">⚠ Confirmar acción</div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancelar</button>
+      <button class="btn-confirm" id="modal-ok">Ejecutar</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = 'http://localhost:5000/api';
+let detectedOS = null;
+let allConn = [], allProc = [], allServ = [];
+
+// ─── CHART DATA ──────────────────────────────────
+const HISTORY = 60;
+let cpuHistory = new Array(HISTORY).fill(0);
+let ramHistory = new Array(HISTORY).fill(0);
+
+// ─── CLOCK ───────────────────────────────────────
+function tick() {
+  const n = new Date();
+  document.getElementById('clock').textContent =
+    String(n.getHours()).padStart(2,'0') + ':' +
+    String(n.getMinutes()).padStart(2,'0') + ':' +
+    String(n.getSeconds()).padStart(2,'0');
+}
+setInterval(tick, 1000); tick();
+
+// ─── TABS ────────────────────────────────────────
+function showTab(id) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('panel-' + id).classList.add('active');
+  document.getElementById('tab-' + id).classList.add('active');
+}
+
+// ─── TOAST ───────────────────────────────────────
+function toast(msg, ok=true) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast ' + (ok ? 'ok' : 'err');
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.style.display='none', 3000);
+}
+
+// ─── MODAL ───────────────────────────────────────
+function confirm(msg, cb) {
+  document.getElementById('modal-body').innerHTML = msg;
+  document.getElementById('modal-ok').onclick = () => { closeModal(); cb(); };
+  document.getElementById('modal').classList.add('open');
+}
+function closeModal() { document.getElementById('modal').classList.remove('open'); }
+document.getElementById('modal').addEventListener('click', e => { if(e.target === e.currentTarget) closeModal(); });
+
+// ─── FETCH ───────────────────────────────────────
+async function apiFetch(path, method='GET') {
+  const r = await fetch(API + path, { method, headers: {'Content-Type':'application/json'} });
+  if (!r.ok) { const e = await r.json().catch(()=>{}); throw new Error((e&&e.msg) || `HTTP ${r.status}`); }
+  return r.json();
+}
+
+// ─── CONNECTION STATUS ────────────────────────────
+function setConnected(ok) {
+  const pill = document.getElementById('conn-pill');
+  const label = document.getElementById('conn-label');
+  pill.className = 'conn-pill ' + (ok ? 'ok' : 'err');
+  label.textContent = ok ? 'Conectado' : 'Sin conexión';
+}
+
+// ─── SPARKLINE CHART ─────────────────────────────
+function drawChart(canvasId, data, color) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width) return;
+  canvas.width  = rect.width  * dpr;
+  canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const W = rect.width, H = rect.height;
+
+  // Gradient fill
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, color + '50');
+  grad.addColorStop(1, color + '00');
+
+  const step = W / (data.length - 1);
+  const toY = v => H - (v / 100) * H * 0.9 - H * 0.05;
+
+  ctx.beginPath();
+  ctx.moveTo(0, toY(data[0]));
+  for (let i = 1; i < data.length; i++) {
+    const x0 = (i-1)*step, x1 = i*step;
+    const y0 = toY(data[i-1]), y1 = toY(data[i]);
+    const cx = (x0+x1)/2;
+    ctx.bezierCurveTo(cx,y0, cx,y1, x1,y1);
+  }
+  // fill
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
+  ctx.fillStyle = grad; ctx.fill();
+
+  // line
+  ctx.beginPath();
+  ctx.moveTo(0, toY(data[0]));
+  for (let i = 1; i < data.length; i++) {
+    const x0=(i-1)*step, x1=i*step, y0=toY(data[i-1]), y1=toY(data[i]);
+    ctx.bezierCurveTo((x0+x1)/2,y0,(x0+x1)/2,y1,x1,y1);
+  }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // current dot
+  const last = data[data.length-1];
+  const lx = W, ly = toY(last);
+  ctx.beginPath();
+  ctx.arc(lx-1, ly, 3, 0, Math.PI*2);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+// ─── BADGES ──────────────────────────────────────
+function stateBadge(s) {
+  const m = {ESTABLISHED:'b-green',LISTEN:'b-cyan',TIME_WAIT:'b-amber',CLOSE_WAIT:'b-red',SYN_SENT:'b-amber'};
+  return `<span class="badge ${m[s]||'b-gray'}">${s}</span>`;
+}
+function procBadge(s) {
+  const m = {running:'b-green',sleeping:'b-cyan',disk_sleep:'b-amber',zombie:'b-red',stopped:'b-gray'};
+  const l = {running:'Running',sleeping:'Sleep',disk_sleep:'DiskWait',zombie:'Zombie',stopped:'Stopped'};
+  return `<span class="badge ${m[s]||'b-gray'}">${l[s]||s}</span>`;
+}
+function svcBadge(s) {
+  const m = {active:'b-green',running:'b-green',inactive:'b-gray',stopped:'b-gray',failed:'b-red',disabled:'b-amber'};
+  return `<span class="badge ${m[s]||'b-gray'}">${s.toUpperCase()}</span>`;
+}
+function cpuClass(v) { return v>10?'cpu-hot':v>4?'cpu-warm':'cpu-cool'; }
+
+// ─── OVERVIEW ────────────────────────────────────
+function updateOverview(hw, sys) {
+  const cpu = hw.cpu.usage_percent;
+  const ramPct = hw.ram.percent;
+  const ramUsed = (hw.ram.used_mb/1024).toFixed(1);
+  const ramTotal = (hw.ram.total_mb/1024).toFixed(1);
+
+  document.getElementById('ov-cpu').textContent = cpu + '%';
+  document.getElementById('ov-cpu-sub').textContent = hw.cpu.model ? hw.cpu.model.substring(0,28) : '';
+  const cpuBar = document.getElementById('ov-cpu-bar');
+  cpuBar.style.width = cpu + '%';
+  cpuBar.className = 'bar-fill' + (cpu>85?' danger':cpu>60?' warn':'');
+
+  document.getElementById('ov-ram').textContent = ramPct + '%';
+  document.getElementById('ov-ram-sub').textContent = `${ramUsed} / ${ramTotal} GB`;
+  const ramBar = document.getElementById('ov-ram-bar');
+  ramBar.style.width = ramPct + '%';
+  ramBar.style.background = ramPct>85?'var(--red)':ramPct>65?'var(--amber)':'var(--purple)';
+
+  if (sys) {
+    document.getElementById('ov-uptime').textContent = sys.uptime;
+    document.getElementById('ov-os').textContent = sys.os ? sys.os.substring(0,30) : '';
+  }
+
+  // Charts
+  cpuHistory.push(cpu); cpuHistory.shift();
+  ramHistory.push(ramPct); ramHistory.shift();
+  document.getElementById('chart-cpu-val').textContent = cpu + '%';
+  document.getElementById('chart-ram-val').textContent = ramPct + '%';
+  drawChart('chart-cpu', cpuHistory, '#38bdf8');
+  drawChart('chart-ram', ramHistory, '#a78bfa');
+}
+
+function renderTopProcs(procs) {
+  document.getElementById('ov-procs').textContent = procs.length;
+  document.getElementById('b-proc').textContent = procs.length;
+  const top = procs.slice(0,5);
+  if (!top.length) { document.getElementById('top-procs').innerHTML='<div class="empty"><span>✅</span>Sin procesos activos</div>'; return; }
+  let h = top.map(p => `
+    <div class="data-card">
+      <div class="data-card-main">
+        <span class="data-card-name">${p.name}</span>
+        <span class="${cpuClass(p.cpu)}" style="font-weight:700">${p.cpu.toFixed(1)}%</span>
+      </div>
+      <div class="data-card-meta">
+        <span class="data-card-pill">PID ${p.pid}</span>
+        <span class="data-card-pill">RAM ${p.mem.toFixed(1)}%</span>
+        <span class="data-card-pill">${p.user}</span>
+        ${procBadge(p.status)}
+      </div>
+    </div>`).join('');
+  document.getElementById('top-procs').innerHTML = h;
+}
+
+// ─── CONNECTIONS ─────────────────────────────────
+function renderConn(data) {
+  document.getElementById('b-conn').textContent = data.length;
+  if (!data.length) {
+    document.getElementById('conn-cards').innerHTML = '<div class="empty"><span>🌐</span>Sin conexiones activas</div>';
+    document.getElementById('conn-tbody').innerHTML = '';
+    return;
+  }
+  // Mobile cards
+  document.getElementById('conn-cards').innerHTML = data.map(c => `
+    <div class="data-card">
+      <div class="data-card-main">
+        <span class="data-card-name">${c.app}</span>
+        ${stateBadge(c.state)}
+      </div>
+      <div class="data-card-meta">
+        <span class="data-card-pill"><span class="badge b-gray">${c.proto}</span></span>
+        <span class="data-card-pill ip">${c.local_ip}</span>
+        <span class="port-tag">${c.local_port}</span>
+        ${c.remote_ip!=='*'?`→ <span class="ip">${c.remote_ip}</span><span class="port-tag">${c.remote_port}</span>`:''}
+      </div>
+    </div>`).join('');
+  // Desktop table
+  document.getElementById('conn-tbody').innerHTML = data.map(c => `
+    <tr>
+      <td style="color:var(--amber)">${c.app}</td>
+      <td><span class="badge b-gray">${c.proto}</span></td>
+      <td><span class="ip">${c.local_ip}</span> <span class="port-tag">${c.local_port}</span></td>
+      <td>${c.remote_ip!=='*'?`<span class="ip">${c.remote_ip}</span> <span class="port-tag">${c.remote_port}</span>`:'<span style="color:var(--dim)">*</span>'}</td>
+      <td>${stateBadge(c.state)}</td>
+      <td style="color:var(--dim)">${c.pid||'–'}</td>
+    </tr>`).join('');
+}
+
+function filterConn() {
+  const q = document.getElementById('f-conn').value.toLowerCase();
+  renderConn(allConn.filter(c =>
+    c.app.toLowerCase().includes(q) ||
+    String(c.local_port).includes(q) ||
+    (c.remote_ip||'').includes(q) ||
+    (c.state||'').toLowerCase().includes(q) ||
+    String(c.pid).includes(q)
+  ));
+}
+
+async function loadConnections() {
+  try { allConn = await apiFetch('/connections'); renderConn(allConn); }
+  catch(e) { document.getElementById('conn-cards').innerHTML=`<div class="empty"><span>⛔</span>${e.message}</div>`; }
+}
+
+// ─── PROCESSES ───────────────────────────────────
+function renderProc(data) {
+  document.getElementById('b-proc').textContent = data.length;
+  if (!data.length) { document.getElementById('proc-cards').innerHTML='<div class="empty"><span>✅</span>Sin procesos</div>'; document.getElementById('proc-tbody').innerHTML=''; return; }
+  document.getElementById('proc-cards').innerHTML = data.map(p=>`
+    <div class="data-card">
+      <div class="data-card-main">
+        <span class="data-card-name">${p.name}</span>
+        <button class="btn-kill" onclick="killProc(${p.pid},'${p.name.replace(/'/g,'').replace(/"/g,'')}')">KILL</button>
+      </div>
+      <div class="data-card-meta">
+        <span class="data-card-pill">PID ${p.pid}</span>
+        <span class="${cpuClass(p.cpu)}" style="font-weight:700">CPU ${p.cpu.toFixed(1)}%</span>
+        <span class="data-card-pill">RAM ${p.mem.toFixed(1)}%</span>
+        ${procBadge(p.status)}
+      </div>
+    </div>`).join('');
+  document.getElementById('proc-tbody').innerHTML = data.map(p=>`
+    <tr>
+      <td style="color:var(--dim)">${p.pid}</td>
+      <td style="color:var(--cyan)">${p.name}</td>
+      <td style="color:var(--dim);font-size:11px">${p.user}</td>
+      <td class="${cpuClass(p.cpu)}" style="font-weight:700">${p.cpu.toFixed(1)}</td>
+      <td>${p.mem.toFixed(1)}</td>
+      <td>${procBadge(p.status)}</td>
+      <td style="color:var(--dim);font-size:11px">${p.time}</td>
+      <td><button class="btn-kill" onclick="killProc(${p.pid},'${p.name.replace(/'/g,'').replace(/"/g,'')}')">KILL</button></td>
+    </tr>`).join('');
+}
+
+function filterProc() {
+  const q = document.getElementById('f-proc').value.toLowerCase();
+  renderProc(allProc.filter(p =>
+    p.name.toLowerCase().includes(q) ||
+    String(p.pid).includes(q) ||
+    (p.user||'').toLowerCase().includes(q)
+  ));
+}
+
+async function killProc(pid, name) {
+  confirm(`¿Terminar el proceso <strong>${name}</strong> (PID ${pid})?<br><br>Se enviará SIGKILL. El proceso terminará de inmediato.`,
+    async () => {
+      try { const r = await apiFetch(`/kill/${pid}`,'POST'); toast('✓ ' + r.msg); await loadProcesses(); }
+      catch(e) { toast('✗ ' + e.message, false); }
+    }
+  );
+}
+
+async function loadProcesses() {
+  try { allProc = await apiFetch('/processes'); renderProc(allProc); renderTopProcs(allProc); }
+  catch(e) { document.getElementById('proc-cards').innerHTML=`<div class="empty"><span>⛔</span>${e.message}</div>`; }
+}
+
+// ─── SERVICES ────────────────────────────────────
+function renderServ(data) {
+  document.getElementById('b-serv').textContent = data.length;
+  if (!data.length) { document.getElementById('serv-cards').innerHTML='<div class="empty"><span>🔧</span>Sin servicios</div>'; document.getElementById('serv-tbody').innerHTML=''; return; }
+  const isActive = s => s.active==='active'||s.active==='running';
+  document.getElementById('serv-cards').innerHTML = data.map(s=>`
+    <div class="data-card">
+      <div class="data-card-main">
+        <span class="data-card-name" style="color:var(--text)">${s.name}</span>
+        ${isActive(s)
+          ? `<button class="btn-kill" onclick="stopSvc('${s.name.replace(/'/g,'').replace(/"/g,'')}')">STOP</button>`
+          : `<button class="btn-start" onclick="startSvc('${s.name.replace(/'/g,'').replace(/"/g,'')}')">START</button>`}
+      </div>
+      <div class="data-card-meta">
+        ${svcBadge(s.active)}
+        ${s.pid?`<span class="data-card-pill">PID ${s.pid}</span>`:''}
+        ${s.memory&&s.memory!=='–'?`<span class="data-card-pill">${s.memory}</span>`:''}
+        <span class="data-card-pill" style="color:var(--dim);font-size:10px">${s.desc||''}</span>
+      </div>
+    </div>`).join('');
+  document.getElementById('serv-tbody').innerHTML = data.map(s=>`
+    <tr>
+      <td style="color:var(--text);font-weight:500">${s.name}</td>
+      <td style="color:var(--dim);font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis">${s.desc||'–'}</td>
+      <td>${svcBadge(s.active)}</td>
+      <td style="color:var(--dim)">${s.pid||'–'}</td>
+      <td style="color:var(--dim);font-size:11px">${s.memory||'–'}</td>
+      <td>${isActive(s)
+        ? `<button class="btn-kill" onclick="stopSvc('${s.name.replace(/'/g,'').replace(/"/g,'')}')">STOP</button>`
+        : `<button class="btn-start" onclick="startSvc('${s.name.replace(/'/g,'').replace(/"/g,'')}')">START</button>`}</td>
+    </tr>`).join('');
+}
+
+function filterServ() {
+  const q = document.getElementById('f-serv').value.toLowerCase();
+  renderServ(allServ.filter(s =>
+    s.name.toLowerCase().includes(q) ||
+    (s.desc||'').toLowerCase().includes(q) ||
+    s.active.toLowerCase().includes(q)
+  ));
+}
+
+async function stopSvc(name) {
+  confirm(`¿Detener el servicio <strong>${name}</strong>?`,
+    async () => {
+      try { const r = await apiFetch(`/service/stop/${name}`,'POST'); toast('✓ '+r.msg); await loadServices(); }
+      catch(e) { toast('✗ '+e.message, false); }
+    }
+  );
+}
+async function startSvc(name) {
+  confirm(`¿Iniciar el servicio <strong>${name}</strong>?`,
+    async () => {
+      try { const r = await apiFetch(`/service/start/${name}`,'POST'); toast('✓ '+r.msg); await loadServices(); }
+      catch(e) { toast('✗ '+e.message, false); }
+    }
+  );
+}
+
+async function loadServices() {
+  try { allServ = await apiFetch('/services'); renderServ(allServ); }
+  catch(e) { document.getElementById('serv-cards').innerHTML=`<div class="empty"><span>⛔</span>${e.message}</div>`; }
+}
+
+// ─── HARDWARE ────────────────────────────────────
+async function loadHardware(sys) {
+  try {
+    const hw = await apiFetch('/hardware');
+    updateOverview(hw, sys);
+
+    const isWin = detectedOS === 'windows';
+    let tempStr = '–';
+    if (hw.cpu.temperatures && Object.keys(hw.cpu.temperatures).length) {
+      for (const entries of Object.values(hw.cpu.temperatures)) {
+        if (entries.length) { const v=entries[0].current; tempStr=typeof v==='string'?v:`${v}°C`; break; }
+      }
+    }
+
+    let diskHtml = (hw.disks||[]).slice(0,6).map(d=>`
+      <div class="hw-row"><span class="hw-key">${d.device}</span><span class="hw-val">${d.used_gb}/${d.total_gb} GB (${d.percent}%)</span></div>
+      <div class="bar" style="margin:4px 0 8px"><div class="bar-fill${d.percent>85?' danger':d.percent>65?' warn':''}" style="width:${d.percent}%"></div></div>`).join('') || '<div class="hw-row"><span class="hw-key">Sin discos</span></div>';
+
+    let netHtml = Object.entries(hw.network.interfaces||{}).map(([k,v])=>`
+      <div class="hw-row"><span class="hw-key">${k}</span><span class="hw-val ip">${v}</span></div>`).join('');
+    netHtml += `
+      <div class="hw-row"><span class="hw-key">↓ Recibido</span><span class="hw-val" style="color:var(--green)">${(hw.network.bytes_recv_mb/1024).toFixed(2)} GB</span></div>
+      <div class="hw-row"><span class="hw-key">↑ Enviado</span><span class="hw-val" style="color:var(--amber)">${(hw.network.bytes_sent_mb/1024).toFixed(2)} GB</span></div>`;
+
+    let gpuHtml = '<div class="hw-row"><span class="hw-key">Estado</span><span class="hw-val" style="color:var(--dim)">No detectada</span></div>';
+    if (hw.gpu&&hw.gpu.name) gpuHtml = `
+      <div class="hw-row"><span class="hw-key">Modelo</span><span class="hw-val">${hw.gpu.name}</span></div>
+      <div class="hw-row"><span class="hw-key">VRAM total</span><span class="hw-val">${hw.gpu.mem_total}</span></div>
+      <div class="hw-row"><span class="hw-key">VRAM usada</span><span class="hw-val">${hw.gpu.mem_used}</span></div>
+      <div class="hw-row"><span class="hw-key">Temperatura</span><span class="hw-val">${hw.gpu.temp}</span></div>
+      <div class="hw-row"><span class="hw-key">Carga</span><span class="hw-val">${hw.gpu.load}</span></div>`;
+
+    const ramType = hw.ram.type ? ` · ${hw.ram.type}${hw.ram.speed_mhz?` ${hw.ram.speed_mhz}MHz`:''}` : '';
+
+    document.getElementById('hw-grid').innerHTML = `
+      <div class="hw-card" style="--accent-color:var(--cyan)">
+        <div class="hw-card-title">🔲 Procesador</div>
+        <div class="hw-row"><span class="hw-key">Modelo</span><span class="hw-val">${hw.cpu.model||'–'}</span></div>
+        <div class="hw-row"><span class="hw-key">Núcleos</span><span class="hw-val">${hw.cpu.cores_physical}f / ${hw.cpu.cores_logical}l</span></div>
+        <div class="hw-row"><span class="hw-key">Frecuencia</span><span class="hw-val">${hw.cpu.freq_current_mhz} / ${hw.cpu.freq_max_mhz} MHz</span></div>
+        <div class="hw-row"><span class="hw-key">Temperatura</span><span class="hw-val" style="color:var(--green)">${tempStr}</span></div>
+        <div class="hw-row"><span class="hw-key">Uso actual</span><span class="hw-val ${cpuClass(hw.cpu.usage_percent)}">${hw.cpu.usage_percent}%</span></div>
+        <div class="bar" style="margin-top:10px"><div class="bar-fill${hw.cpu.usage_percent>75?' danger':hw.cpu.usage_percent>50?' warn':''}" style="width:${hw.cpu.usage_percent}%"></div></div>
+      </div>
+      <div class="hw-card" style="--accent-color:var(--purple)">
+        <div class="hw-card-title">🧮 Memoria RAM</div>
+        <div class="hw-row"><span class="hw-key">Total</span><span class="hw-val">${(hw.ram.total_mb/1024).toFixed(1)} GB${ramType}</span></div>
+        <div class="hw-row"><span class="hw-key">Usada</span><span class="hw-val">${(hw.ram.used_mb/1024).toFixed(1)} GB</span></div>
+        <div class="hw-row"><span class="hw-key">Disponible</span><span class="hw-val" style="color:var(--green)">${(hw.ram.available_mb/1024).toFixed(1)} GB</span></div>
+        <div class="hw-row"><span class="hw-key">Uso</span><span class="hw-val">${hw.ram.percent}%</span></div>
+        <div class="bar" style="margin-top:10px"><div class="bar-fill${hw.ram.percent>85?' danger':hw.ram.percent>65?' warn':''}" style="width:${hw.ram.percent}%;background:var(--purple)"></div></div>
+        <div class="hw-row" style="margin-top:8px"><span class="hw-key">Swap total</span><span class="hw-val">${(hw.swap.total_mb/1024).toFixed(1)} GB</span></div>
+        <div class="hw-row"><span class="hw-key">Swap usado</span><span class="hw-val">${(hw.swap.used_mb/1024).toFixed(1)} GB (${hw.swap.percent}%)</span></div>
+      </div>
+      <div class="hw-card" style="--accent-color:var(--amber)">${'<div class="hw-card-title">💾 Almacenamiento</div>'+diskHtml}</div>
+      <div class="hw-card" style="--accent-color:var(--green)">${'<div class="hw-card-title">📡 Red</div>'+netHtml}</div>
+      <div class="hw-card" style="--accent-color:var(--red)">${'<div class="hw-card-title">🎮 GPU</div>'+gpuHtml}</div>
+      <div class="hw-card" style="--accent-color:var(--dim)">
+        <div class="hw-card-title">🔊 Audio</div>
+        <div class="hw-row"><span class="hw-key">Dispositivos</span><span class="hw-val" style="font-size:11px">${(hw.audio||'No detectado').replace(/\n/g,' · ')}</span></div>
+      </div>`;
+  } catch(e) {
+    document.getElementById('hw-grid').innerHTML = `<div class="empty"><span>⛔</span>${e.message}</div>`;
+  }
+}
+
+// ─── SYSTEM DETECT ───────────────────────────────
+let lastSysInfo = null;
+async function detectSystem() {
+  try {
+    const data = await apiFetch('/system');
+    detectedOS = data.platform;
+    lastSysInfo = data;
+    const chip = document.getElementById('os-chip');
+    chip.textContent = detectedOS==='windows' ? '⊞ Windows' : '🐧 Linux';
+    chip.className = 'os-chip ' + detectedOS;
+    setConnected(true);
+    renderSetup(true);
+    return data;
+  } catch(e) {
+    setConnected(false);
+    renderSetup(false);
+    return null;
+  }
+}
+
+// ─── SETUP PANEL ─────────────────────────────────
+function renderSetup(ok) {
+  document.getElementById('setup-status-wrap').innerHTML = ok
+    ? `<div class="setup-status ok"><div class="setup-status-icon">✅</div><div><strong>Backend conectado</strong>El servidor corre en http://localhost:5000 — todo funciona.</div></div>`
+    : `<div class="setup-status err"><div class="setup-status-icon">⛔</div><div><strong>Backend no detectado</strong>Sigue los pasos de abajo para arrancar el servidor y refresca.</div></div>`;
+}
+
+function copyCode(el) {
+  const text = el.querySelector('code').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const icon = el.querySelector('.copy-icon');
+    icon.textContent = '✓';
+    icon.style.color = 'var(--green)';
+    setTimeout(()=>{ icon.textContent='⎘'; icon.style.color=''; }, 1500);
+  });
+}
+
+function dlBat() {
+  const c = `@echo off\r\nchcp 65001 >nul\r\ntitle SysCtrl Monitor\r\npython --version >nul 2>&1 || (echo Python no encontrado & pause & exit /b 1)\r\npython -m pip install --quiet flask flask-cors psutil\r\nif exist "%~dp0monitor.html" start "" "%~dp0monitor.html"\r\ntimeout /t 2 >nul\r\nnet session >nul 2>&1 || echo AVISO: Sin privilegios de Administrador. Algunas funciones pueden fallar.\r\npython "%~dp0monitor_windows.py"\r\npause`;
+  dl('launch_windows.bat', c);
+}
+
+function dlSh() {
+  const c = `#!/usr/bin/env bash\nset -e\nDIR="$(cd "$(dirname "$\{BASH_SOURCE[0]\}")" && pwd)"\nUSE_SUDO=false\nfor arg in "$@"; do case $arg in --sudo) USE_SUDO=true ;; esac; done\nif command -v python3 &>/dev/null; then PY=python3\nelif command -v python &>/dev/null; then PY=python\nelse echo "Python no encontrado" && exit 1; fi\n$PY -m pip install --quiet flask flask-cors psutil 2>/dev/null || \\\n$PY -m pip install --quiet --break-system-packages flask flask-cors psutil\n[ -f "$DIR/monitor.html" ] && command -v xdg-open &>/dev/null && xdg-open "$DIR/monitor.html" &\nsleep 1\nif [ "$USE_SUDO" = true ]; then sudo $PY "$DIR/monitor_linux.py"\nelse echo "AVISO: Sin sudo. Usa --sudo para ver todos los procesos" && $PY "$DIR/monitor_linux.py"; fi`;
+  dl('launch_linux.sh', c);
+}
+
+function dl(name, content) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content],{type:'text/plain'}));
+  a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+
+// ─── MAIN LOOP ───────────────────────────────────
+async function refresh() {
+  const sys = await detectSystem();
+  if (!sys) return;
+  await Promise.all([
+    loadConnections(),
+    loadProcesses(),
+    loadServices(),
+    loadHardware(sys),
+  ]);
+}
+
+// Resize observer for charts
+const ro = new ResizeObserver(() => {
+  drawChart('chart-cpu', cpuHistory, '#38bdf8');
+  drawChart('chart-ram', ramHistory, '#a78bfa');
+});
+ro.observe(document.getElementById('panel-overview'));
+
+// Init
+renderSetup(false);
+refresh();
+
+// Auto-refresh: hardware+charts every 5s, connections+processes every 15s
+setInterval(async () => {
+  const sys = await detectSystem();
+  if (sys) await loadHardware(sys);
+}, 5000);
+
+setInterval(() => {
+  loadConnections();
+  loadProcesses();
+}, 15000);
+</script>
+</body>
+</html>
